@@ -885,39 +885,40 @@
     }
 
     function getSelectedRows() {
-      const catalog = catalogs[activeCategory];
-      if (!catalog) return [];
+      return Object.entries(catalogs).flatMap(([category, catalog]) => {
+        if (catalog.percentage) {
+          const amount = Math.max(
+            0,
+            Number((percentageSelection[category] || {}).amount) || 0
+          );
+          const rate = partnerEnabled ? catalog.partnerRate : catalog.regularRate;
+          const total = amount * rate / 100;
+          return total > 0
+            ? [{
+                name: `${catalog.name} (${rate}% de ${formatMoney(amount)})`,
+                quantity: 1,
+                unitPrice: total,
+                total
+              }]
+            : [];
+        }
 
-      if (catalog.percentage) {
-        const values = percentageSelection[activeCategory] || {};
-        const amount = Math.max(0, Number(values.amount) || 0);
-        const rate = partnerEnabled ? catalog.partnerRate : catalog.regularRate;
-        const total = amount * rate / 100;
-        return total > 0
-          ? [{
-              name: `${catalog.name} (${rate}% de ${formatMoney(amount)})`,
-              quantity: 1,
-              unitPrice: total,
-              total
-            }]
-          : [];
-      }
+        return catalog.flatMap((item, index) => {
+          if (item.noPrice) return [];
 
-      return catalog.flatMap((item, index) => {
-        if (item.noPrice) return [];
+          const quantity = Math.max(0, Math.floor(
+            Number((catalogSelection[category] || {})[index] || 0)
+          ));
+          if (quantity === 0) return [];
 
-        const quantity = Math.max(0, Math.floor(
-          Number((catalogSelection[activeCategory] || {})[index] || 0)
-        ));
-        if (quantity === 0) return [];
-
-        const unitPrice = partnerEnabled ? item.partner : item.regular;
-        return [{
-          name: item.name,
-          quantity,
-          unitPrice,
-          total: quantity * unitPrice
-        }];
+          const unitPrice = partnerEnabled ? item.partner : item.regular;
+          return [{
+            name: item.name,
+            quantity,
+            unitPrice,
+            total: quantity * unitPrice
+          }];
+        });
       });
     }
 
@@ -929,7 +930,7 @@
       element("itemsList").innerHTML = rows.length
         ? rows.map((row) => `
             <div class="summary-row">
-              <span>${row.name}${row.quantity > 1 ? " × " + row.quantity : ""}</span>
+              <span>${row.quantity}x ${row.name}</span>
               <b>${formatMoney(row.total)}</b>
             </div>
           `).join("")
@@ -967,7 +968,7 @@
 
       const lines = [
         "Blacklist - ORÇAMENTO",
-        `Categoria: ${categoryNames[activeCategory]}`
+        "Categorias: Todas"
       ];
 
       lines.push(`Parceria: ${partnerEnabled ? "Sim" : "Não"}`);
@@ -976,12 +977,11 @@
 
       if (rows.length) {
         rows.forEach((row) => {
-          const quantityText = row.quantity > 1 ? ` (x${row.quantity})` : "";
           const unitText = row.quantity > 1
             ? ` - ${formatMoney(row.unitPrice)} cada`
             : "";
 
-          lines.push(`• ${row.name}${quantityText}${unitText} = ${formatMoney(row.total)}`);
+          lines.push(`• ${row.quantity}x ${row.name}${unitText} = ${formatMoney(row.total)}`);
         });
       } else {
         lines.push("Nenhum item selecionado.");
